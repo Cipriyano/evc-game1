@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EVC Challenge</title>
+
+<style>
+body{
+    margin:0;
+    text-align:center;
+    font-family:Segoe UI, sans-serif;
+    background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+    color:white;
+}
+
+h1{margin:10px 0;}
+
+button{
+    padding:10px 16px;
+    font-size:16px;
+    border:none;
+    border-radius:10px;
+    background:#00c6ff;
+    cursor:pointer;
+}
+
+#status{
+    margin:10px auto;
+    padding:10px;
+    width:90%;
+    background:rgba(255,255,255,0.1);
+    border-radius:12px;
+}
+
+svg{
+    width:100vw;
+    height:80vh;
+    background:#111;
+}
+
+.edge{stroke:white;stroke-width:6;}
+.edgeHit{stroke:transparent;stroke-width:28;cursor:pointer;}
+.edgeAttack{stroke:red;stroke-width:10;}
+
+.vertex{fill:#b39ddb;stroke:white;stroke-width:2;}
+.vertexHit{fill:transparent;r:48;cursor:pointer;}
+
+.guardImage{width:50px;height:50px;cursor:pointer;}
+.guardHighlight{filter:drop-shadow(0 0 14px yellow);}
+
+.elephantImage{
+    width:80px;
+    height:80px;
+    filter:drop-shadow(0 0 20px red) saturate(2);
+}
+.success{color:#00ff87;font-weight:bold;font-size:20px;}
+.gameover{color:#ff5252;font-weight:bold;font-size:20px;}
+</style>
+</head>
+
+<body>
+
+<h1>🛡 Eternal Vertex Cover Challenge</h1>
+<button onclick="startChallenge()">Start Challenge</button>
+<button onclick="nextAttack()">Next Attack</button>
+<div id="status">Defend 5 attacks on each graph</div>
+
+<svg viewBox="0 0 900 550">
+  <g id="edgeLayer"></g>
+  <g id="edgeHitLayer"></g>
+  <g id="vertexLayer"></g>
+  <g id="vertexHitLayer"></g>
+  <g id="pieceLayer"></g>
+</svg>
+
+<script>
+/* ---------- GLOBAL STATE ---------- */
+let adjacency={}, edgeMap={}, guardPos={}, moved={}
+let totalGuards=0, placedGuards=0
+let attackedEdge=null, crossed=false, selected=null
+let elephant=null, turn="idle"
+let attacksDone=0, currentLevel=0
+
+const ATTACKS_PER_LEVEL = 5
+
+const levels = [
+  { type:"cycle", guards:3 },
+  { type:"complex", guards:6 }
+]
+
+const edgeLayer=document.getElementById("edgeLayer")
+const edgeHitLayer=document.getElementById("edgeHitLayer")
+const vertexLayer=document.getElementById("vertexLayer")
+const vertexHitLayer=document.getElementById("vertexHitLayer")
+const pieceLayer=document.getElementById("pieceLayer")
+
+/* ---------- START ---------- */
+function startChallenge(){
+  currentLevel=0
+  startLevel()
+}
+
+function startLevel(){
+  placedGuards=0
+  attacksDone=0
+  guardPos={}
+  moved={}
+  crossed=false
+  selected=null
+  elephant=null
+  pieceLayer.innerHTML=""
+  loadGraph(levels[currentLevel].type)
+  totalGuards = levels[currentLevel].guards
+  turn="placement"
+  document.getElementById("status").innerText =
+    `Level ${currentLevel+1}: Place ${totalGuards} guards`
+}
+
+/* ---------- GRAPH LOADER ---------- */
+function loadGraph(type){
+  edgeLayer.innerHTML=""
+  edgeHitLayer.innerHTML=""
+  vertexLayer.innerHTML=""
+  vertexHitLayer.innerHTML=""
+  adjacency={}
+  edgeMap={}
+
+  if(type==="cycle"){
+    const pts=[
+      [450,70],[650,170],[650,350],
+      [450,450],[250,350],[250,170]
+    ]
+    for(let i=0;i<6;i++){
+      let v="v"+(i+1)
+      adjacency[v]=[]
+      drawVertex(v,pts[i])
+    }
+    for(let i=0;i<6;i++){
+      let v1="v"+(i+1)
+      let v2="v"+((i+1)%6+1)
+      adjacency[v1].push(v2)
+      adjacency[v2].push(v1)
+      edgeMap["e"+(i+1)] = [v1,v2]
+      drawEdge("e"+(i+1),v1,v2)
+    }
+  }
+
+if(type==="complex"){
+
+  const c={
+    v1:[200,80],   // top-left
+    v2:[700,80],   // top-right
+
+    v3:[200,275],  // mid-left
+    v4:[450,275],  // center
+    v5:[700,275],  // mid-right
+
+    v6:[200,500],  // bottom-left
+    v7:[700,500],  // bottom-right
+
+    v8:[450,170],  // upper inner
+    v9:[450,400]   // lower inner
+  }
+
+  adjacency={
+    v1:["v2","v3","v8"],
+    v2:["v1","v5","v8"],
+
+    v3:["v1","v6","v4"],
+    v4:["v3","v5","v8","v9"],
+    v5:["v2","v7","v4"],
+
+    v6:["v3","v7","v9"],
+    v7:["v6","v5","v9"],
+
+    v8:["v1","v2","v4"],
+    v9:["v4","v6","v7"]
+  }
+
+  edgeMap={
+    e1:["v1","v2"],
+    e2:["v1","v3"],
+    e3:["v3","v6"],
+    e4:["v2","v5"],
+    e5:["v5","v7"],
+    e6:["v6","v7"],
+    e7:["v3","v4"],
+    e8:["v4","v5"],
+    e9:["v1","v8"],
+    e10:["v2","v8"],
+    e11:["v8","v4"],
+    e12:["v4","v9"],
+    e13:["v9","v6"],
+    e14:["v9","v7"]
+  }
+
+  for(let v in c) drawVertex(v,c[v])
+  for(let e in edgeMap) drawEdge(e,edgeMap[e][0],edgeMap[e][1])
+}
+}
+/* ---------- DRAW ---------- */
+function drawVertex(id,[x,y]){
+  let c=document.createElementNS("http://www.w3.org/2000/svg","circle")
+  c.setAttribute("id",id)
+  c.setAttribute("class","vertex")
+  c.setAttribute("cx",x)
+  c.setAttribute("cy",y)
+  c.setAttribute("r",28)
+  vertexLayer.appendChild(c)
+
+  let h=document.createElementNS("http://www.w3.org/2000/svg","circle")
+  h.setAttribute("cx",x)
+  h.setAttribute("cy",y)
+  h.setAttribute("class","vertexHit")
+  h.onclick=()=>vertexClick(id)
+  vertexHitLayer.appendChild(h)
+}
+
+function drawEdge(id,v1,v2){
+  let a=document.getElementById(v1)
+  let b=document.getElementById(v2)
+
+  let l=document.createElementNS("http://www.w3.org/2000/svg","line")
+  l.setAttribute("id",id)
+  l.setAttribute("class","edge")
+  l.setAttribute("x1",a.getAttribute("cx"))
+  l.setAttribute("y1",a.getAttribute("cy"))
+  l.setAttribute("x2",b.getAttribute("cx"))
+  l.setAttribute("y2",b.getAttribute("cy"))
+  edgeLayer.appendChild(l)
+
+  let h=document.createElementNS("http://www.w3.org/2000/svg","line")
+  h.setAttribute("x1",a.getAttribute("cx"))
+  h.setAttribute("y1",a.getAttribute("cy"))
+  h.setAttribute("x2",b.getAttribute("cx"))
+  h.setAttribute("y2",b.getAttribute("cy"))
+  h.setAttribute("class","edgeHit")
+  edgeHitLayer.appendChild(h)
+}
+
+/* ---------- INTERACTION ---------- */
+function vertexClick(v){
+  if(turn==="placement"){
+    addGuard(v)
+    placedGuards++
+    if(placedGuards===totalGuards){
+      turn="defender"
+      randomAttack()
+    }
+  }
+  else if(turn==="defender" && selected && !moved[selected.id]){
+    let cur=guardPos[selected.id]
+    if(adjacency[cur].includes(v)){
+      if(edgeMap[attackedEdge].includes(cur) &&
+         edgeMap[attackedEdge].includes(v)){
+        crossed=true
+        removeElephant()
+      }
+      moveGuard(selected,v)
+      moved[selected.id]=true
+      selected.classList.remove("guardHighlight")
+      selected=null
+    }
+  }
+}
+
+/* ---------- GUARDS ---------- */
+function addGuard(v){
+  let c=document.getElementById(v)
+  let g=document.createElementNS("http://www.w3.org/2000/svg","image")
+  g.setAttribute("href","guard.png")
+  g.setAttribute("class","guardImage guardHighlight")
+  g.setAttribute("x",c.getAttribute("cx")-25)
+  g.setAttribute("y",c.getAttribute("cy")-25)
+  g.id="g"+placedGuards
+  g.onclick=()=>{ if(turn==="defender"&&!moved[g.id]) selected=g }
+  guardPos[g.id]=v
+  pieceLayer.appendChild(g)
+}
+
+function moveGuard(g,v){
+  let c=document.getElementById(v)
+  g.setAttribute("x",c.getAttribute("cx")-25)
+  g.setAttribute("y",c.getAttribute("cy")-25)
+  guardPos[g.id]=v
+}
+
+/* ---------- ATTACK SELECTION ---------- */
+function chooseAttackEdge(){
+  let zero=[], one=[]
+  for(let e in edgeMap){
+    let [a,b]=edgeMap[e]
+    let occ=Object.values(guardPos)
+    let ga=occ.filter(x=>x===a).length
+    let gb=occ.filter(x=>x===b).length
+    if(ga===0 && gb===0) zero.push(e)
+    else if(ga+gb===1) one.push(e)
+  }
+  if(zero.length) return zero[Math.floor(Math.random()*zero.length)]
+  return one[Math.floor(Math.random()*one.length)]
+}
+
+function randomAttack(){
+  crossed=false
+  moved={}
+  attackedEdge=chooseAttackEdge()
+
+  document.querySelectorAll(".edge").forEach(e=>e.classList.remove("edgeAttack"))
+  document.getElementById(attackedEdge).classList.add("edgeAttack")
+
+  document.querySelectorAll(".guardImage")
+    .forEach(g=>g.classList.add("guardHighlight"))
+
+  placeElephant(attackedEdge)
+  document.getElementById("status").innerText =
+    `Level ${currentLevel+1} – Attack ${attacksDone+1}/5`
+}
+
+/* ---------- ELEPHANT ---------- */
+function placeElephant(e){
+  removeElephant()
+  let [v1,v2]=edgeMap[e]
+  let a=document.getElementById(v1)
+  let b=document.getElementById(v2)
+  elephant=document.createElementNS("http://www.w3.org/2000/svg","image")
+  elephant.setAttribute("href","elephant.png")
+  elephant.setAttribute("class","elephantImage")
+  elephant.setAttribute("x",
+    (Number(a.getAttribute("cx"))+Number(b.getAttribute("cx")))/2 -40)
+  elephant.setAttribute("y",
+    (Number(a.getAttribute("cy"))+Number(b.getAttribute("cy")))/2 -40)
+  pieceLayer.appendChild(elephant)
+}
+
+function removeElephant(){
+  if(elephant){ elephant.remove(); elephant=null }
+  document.getElementById(attackedEdge)?.classList.remove("edgeAttack")
+}
+
+/* ---------- NEXT ATTACK ---------- */
+function nextAttack(){
+  if(!crossed){
+    document.getElementById("status").innerHTML =
+      "<span class='gameover'>GAME OVER</span>"
+    turn="gameover"
+    return
+  }
+
+  attacksDone++
+
+  if(attacksDone===ATTACKS_PER_LEVEL){
+    currentLevel++
+    if(currentLevel < levels.length){
+      document.getElementById("status").innerText =
+        "Level cleared! Next graph…"
+      setTimeout(startLevel,1500)
+    }else{
+      document.getElementById("status").innerHTML =
+        "<span class='success'>🎉 YOU WIN 🎉<br>Collect your prize from CIPRIYANO</span>"
+      turn="gameover"
+    }
+  }else{
+    randomAttack()
+  }
+}
+</script>
+</body>
+</html>
